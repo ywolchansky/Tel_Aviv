@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Tel Aviv Side Quest</title>
+<style>
+:root{--r:#b3122b;--g:#c9a24b;--o:#f2ede4}*{box-sizing:border-box}
+body{margin:auto;background:#0b0b0d;color:var(--o);font:18px/1.45 Georgia,serif;padding:16px;max-width:520px}
+h1,h2{letter-spacing:.08em;text-transform:uppercase}h1{color:var(--g);font-size:30px}
+button,input,select,textarea{font:inherit;width:100%;padding:16px;margin:6px 0;border-radius:10px;border:1px solid #444;background:#17171b;color:var(--o)}
+button.p{background:var(--r);border-color:var(--r);font-weight:700;letter-spacing:.06em}button.s{background:none}
+.card{border:1px solid var(--g);border-radius:14px;padding:16px;margin:10px 0;background:#121216}
+.g{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.g button{padding:14px 0;margin:0}
+.t{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.t button{font-size:28px;margin:0}
+.on{background:var(--o)!important;color:#000!important}.red{color:#e5384f}.dim{opacity:.65;font-size:14px}
+.bar{color:var(--g);font-size:26px;letter-spacing:.15em}.err{color:#ff7080}.big{font-size:56px;text-align:center}
+</style></head><body><div id="app"></div>
+<script src="csv.js"></script>
+<script>
+const APP=document.getElementById('app'),V={},A={},RULES={},SYM={H:'♥',D:'♦',C:'♣',S:'♠'},VS=['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+let G=null,ST=null,view='land',tmp={},msg='',errs=[];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $v=id=>document.getElementById(id).value,pad=n=>String(n).padStart(2,'0');
+const stage=v=>v<=3?'THE WARM-UP':v<=6?'THE ESCALATION':v<=9?'THE CHAOS':v<=11?'THE FINAL STRETCH':'THE GRAND FINALE';
+const save=()=>localStorage['tasq:'+G.id]=JSON.stringify(ST),go=A.go=(v,m='')=>{view=v;msg=m;render()};
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))),dec=s=>JSON.parse(decodeURIComponent(escape(atob(s))));
+function render(){APP.innerHTML=(errs.length?`<div class="card err"><b>rules.csv has errors:</b><br>${errs.map(esc).join('<br>')}</div>`:'')+(msg?`<p class="err">${esc(msg)}</p>`:'')+V[view]()}
+const rule=(id,d)=>{const r=RULES[id];return `<div class="card"><div class="big ${'HD'.includes(id.slice(-1))?'red':''}">${id.slice(0,-1)}${SYM[id.slice(-1)]}</div><h2 style="color:var(--g)">${esc(r.challenge_name)}</h2><p>${esc(r.instructions)}</p>
+<p class="dim">${esc(r.category)} · ${esc(r.participants)} · ${esc(r.difficulty)}</p><p>🍸 ${esc(r.drinking_instructions)}</p>
+<p><b>${r.is_carryover=='TRUE'?'ACTIVE UNTIL YOUR NEXT DRAW':esc(r.duration_type)}</b><br><span class="dim">${esc(r.duration_details)}</span></p>
+${r.target_type=='Group'?'<p><b>📣 Announce this rule to the group.</b></p>':''}${d&&d.target?`<p>🎯 Target: <b>${esc(d.target)}</b></p>`:''}${r.reward?`<p>🏆 ${esc(r.reward)}</p>`:''}</div>`};
+
+V.land=()=>`<h1>The Tel Aviv<br>Side Quest</h1><p>Twelve bars. One deck of cards. Secret missions, lingering rules, and a groom who has no idea what's coming.</p><p class="dim">Joining? Open the link the organizer sent you.</p><button class="p" onclick="A.go('create')">CREATE A GAME (ORGANIZER)</button>`;
+V.create=()=>`<h2>New game</h2><input id="gr" placeholder="Groom's name"><textarea id="pl" rows="6" placeholder="Players, one per line (4–7)"></textarea><button class="p" onclick="A.make()">MAKE THE GAME LINK</button>
+${tmp.link?`<div class="card"><b>Send this to everyone:</b><p style="word-break:break-all" class="dim">${esc(tmp.link)}</p><button onclick="navigator.clipboard.writeText(tmp.link);this.textContent='Copied ✓'">COPY LINK</button></div>`:''}<button class="s" onclick="A.go('land')">Back</button>`;
+A.make=()=>{const players=$v('pl').split('\n').map(x=>x.trim()).filter(Boolean);if(players.length<4||players.length>7||!$v('gr').trim())return go('create','Enter the groom and 4–7 players');
+tmp.link=location.origin+location.pathname+'#'+enc({id:Math.random().toString(36).slice(2,8),groom:$v('gr').trim(),players});go('create')};
+V.join=()=>`<h1>Who are you?</h1><p class="dim">Groom: ${esc(G.groom)}</p>${G.players.map(p=>`<button onclick="A.me('${esc(p).replace(/'/g,"\\'")}')">${esc(p)}</button>`).join('')}`;
+A.me=n=>{ST.me=n;save();go('home')};
+
+V.home=()=>{const v=ST.venue,d=ST.draws[v],done=ST.finished;
+return `<div class="bar">BAR ${pad(v)} / 12</div><div class="dim">${stage(v)} · Groom: <span style="color:var(--g)">${esc(G.groom)}</span></div><h2>${esc(ST.me)}</h2>
+${done?'<div class="card">The night is over. Legends.</div>':d?`<div class="card">✓ Card received (${d.status})</div><button class="p" onclick="A.go('mission')">MY PRIVATE MISSION</button>`:`<button class="p" onclick="A.go('draw')">I'VE DRAWN MY CARD</button>`}
+${ST.fx.length?`<button onclick="A.go('mission')">✦ ${ST.fx.length} active effect(s): view privately</button>`:''}
+<div class="bar">${Array.from({length:12},(_,i)=>i+1<v||done?'●':i+1==v?'◉':'○').join(' ')}</div>
+${done?'':`<button onclick="A.next()">${v>=12?'FINISH THE NIGHT':'THE GROUP MOVED ON → NEXT BAR'}</button>`}
+<p class="dim">Each phone tracks its own game. Everyone taps NEXT BAR when the group leaves a bar.</p>
+<h2>The Table</h2><div class="dim">${G.players.map(esc).join(' · ')}</div>
+<h2>My Missions</h2>${Object.entries(ST.draws).map(([k,x])=>`<div class="dim">Bar ${pad(k)} · ${esc(RULES[x.card].challenge_name)} · ${x.status}</div>`).join('')||'<div class="dim">None yet</div>'}
+<button class="s" onclick="A.logout()">Not me / switch player</button>`};
+A.next=()=>{if(!confirm('Move this phone to the next bar? (Can\'t be undone)'))return;if(ST.venue>=12)ST.finished=true;else ST.venue++;save();go('home')};
+A.logout=()=>{ST.me=null;save();go('join')};
+
+V.draw=()=>{const s=tmp.suit||'H';return `<h2>Pick your physical card</h2><div class="t">${Object.keys(SYM).map(k=>`<button class="${k==s?'on':''} ${'HD'.includes(k)?'red':''}" onclick="tmp.suit='${k}';render()">${SYM[k]}</button>`).join('')}</div><br>
+<div class="g">${VS.map(v=>`<button class="${tmp.val==v?'on':''}" onclick="tmp.val='${v}';tmp.suit=tmp.suit||'H';render()">${v}</button>`).join('')}</div>
+${tmp.val?`<p class="big ${'HD'.includes(s)?'red':''}">${tmp.val}${SYM[s]}</p><button class="p" onclick="A.reveal()">REVEAL MY MISSION</button><p class="dim">Check it matches your physical card. Wrong pick? You can undo it from the mission screen.</p>`:''}<button class="s" onclick="A.go('home')">Back</button>`};
+A.reveal=()=>{const id=tmp.val+(tmp.suit||'H'),r=RULES[id];if(!r||ST.draws[ST.venue])return go('home');
+const snap=JSON.parse(JSON.stringify(ST.fx));ST.fx=[];                       // expire old effects first
+ST.draws[ST.venue]={card:id,status:'active',snap,target:null};
+if(r.is_carryover=='TRUE')ST.fx.push({card:id,grp:r.target_type=='Group'});    // then activate the new one
+save();tmp={shown:true,fresh:true};go('mission')};
+
+V.mission=()=>{if(!tmp.shown)return `<h2>Private</h2><p>Make sure only <b>${esc(ST.me)}</b> is looking at this screen.</p><button class="p" onclick="tmp.shown=true;render()">SHOW</button><button class="s" onclick="A.go('home')">Back</button>`;
+const d=ST.draws[ST.venue],r=d&&RULES[d.card];
+if(tmp.skip)return `<h2>Skip this challenge?</h2><div class="card">${esc(r.skip_consequence)}<p class="dim">Drinking is always optional. Non-alcoholic counts, and no chugging.</p></div><button class="p" onclick="A.mark('skipped')">CONFIRM SKIP</button><button class="s" onclick="tmp.skip=false;render()">Cancel</button>`;
+if(tmp.undo)return `<h2>Undo this card?</h2><p>Use this if you picked the wrong card. You'll redraw.</p><button class="p" onclick="A.undo()">YES, UNDO</button><button class="s" onclick="tmp.undo=false;render()">Cancel</button>`;
+return `${tmp.fresh?'<p>✓ Mission received.</p>':''}${d?rule(d.card,d)+(r.target_type=='Another Player'&&!d.target&&d.status=='active'?`<select id="tg">${G.players.filter(p=>p!=ST.me).map(p=>`<option>${esc(p)}</option>`).join('')}</select><button onclick="A.target()">LOCK IN TARGET</button>`:'')
++(d.status=='active'?`<button class="p" onclick="A.mark('complete')">MARK COMPLETE</button>${r.can_skip=='TRUE'?`<button onclick="tmp.skip=true;render()">SKIP THIS CHALLENGE</button>`:''}`:`<div class="card">${d.status.toUpperCase()}</div>`)+`<button class="s" onclick="tmp.undo=true;render()">Wrong card? Undo</button>`:'<p>No card drawn at this bar yet.</p>'}
+${ST.fx.length?'<h2>My active effects</h2>'+ST.fx.map(f=>`<div class="card"><b>${esc(RULES[f.card].challenge_name)}</b><br>${esc(RULES[f.card].instructions)}${f.card==(d&&d.card)&&d.target?'<br>🎯 '+esc(d.target):''}</div>`).join(''):''}
+<button class="s" onclick="tmp={};go('home')">HIDE MISSION &amp; RETURN</button>`};
+A.target=()=>{ST.draws[ST.venue].target=$v('tg');save();render()};
+A.mark=s=>{const d=ST.draws[ST.venue];d.status=s;if(s=='skipped')ST.fx=ST.fx.filter(f=>f.card!=d.card);save();tmp={shown:true};render()};
+A.undo=()=>{ST.fx=ST.draws[ST.venue].snap;delete ST.draws[ST.venue];save();tmp={};go('home')};
+
+(async()=>{try{const v=validateRules(await fetch('rules.csv',{cache:'no-cache'}).then(r=>r.text()));if(v.errors.length)errs=v.errors;else v.rows.forEach(r=>RULES[r.card_id]=r)}catch(e){errs=['Could not load rules.csv']}
+if(location.hash.length>1){try{G=dec(location.hash.slice(1));ST=JSON.parse(localStorage['tasq:'+G.id]||'null')||{me:null,venue:1,draws:{},fx:[]};view=ST.me?'home':'join'}catch(e){msg='Bad game link'}}
+addEventListener('hashchange',()=>location.reload());render()})();
+</script></body></html>
