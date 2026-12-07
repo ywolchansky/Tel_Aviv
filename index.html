@@ -58,7 +58,7 @@ V.draw=()=>{const s=tmp.suit||'H';return `<h2>Pick your physical card</h2><div c
 <div class="g">${VS.map(v=>`<button class="${tmp.val==v?'on':''}" onclick="tmp.val='${v}';tmp.suit=tmp.suit||'H';render()">${v}</button>`).join('')}</div>
 ${tmp.val?`<p class="big ${'HD'.includes(s)?'red':''}">${tmp.val}${SYM[s]}</p><button class="p" onclick="A.reveal()">REVEAL MY MISSION</button><p class="dim">Check it matches your physical card. Wrong pick? You can undo it from the mission screen.</p>`:''}<button class="s" onclick="A.go('home')">Back</button>`};
 A.reveal=()=>{const id=tmp.val+(tmp.suit||'H'),r=RULES[id];if(!r||ST.draws[ST.venue])return go('home');
-const snap=JSON.parse(JSON.stringify({fx:ST.fx,closed:ST.closed}));ST.fx.forEach(f=>ST.closed.push({...f,closedAt:ST.venue,why:'replaced'}));ST.fx=[];                       // expire old effects first
+const auto=Object.keys(ST.draws).filter(k=>ST.draws[k].status=='active');auto.forEach(k=>ST.draws[k].status='complete');const snap=JSON.parse(JSON.stringify({fx:ST.fx,closed:ST.closed,auto}));ST.fx.forEach(f=>ST.closed.push({...f,closedAt:ST.venue,why:'replaced'}));ST.fx=[];                       // expire old effects first
 ST.draws[ST.venue]={card:id,status:'active',snap,target:null};
 if(r.is_carryover=='TRUE')ST.fx.push({card:id,grp:r.target_type=='Group',opened:ST.venue});    // then activate the new one
 save();tmp={shown:true,fresh:true};go('mission')};
@@ -73,7 +73,7 @@ ${fxHtml()}
 <button class="s" onclick="tmp={};go('home')">HIDE MISSION &amp; RETURN</button>`};
 A.target=()=>{const d=ST.draws[ST.venue];d.target=$v('tg');ST.fx.forEach(f=>{if(f.card==d.card)f.target=d.target});save();render()};
 A.mark=s=>{const d=ST.draws[ST.venue];d.status=s;if(s=='skipped'){ST.fx.filter(f=>f.card==d.card).forEach(f=>ST.closed.push({...f,closedAt:ST.venue,why:'skipped'}));ST.fx=ST.fx.filter(f=>f.card!=d.card)}save();tmp={shown:true};render()};
-A.undo=()=>{const sn=ST.draws[ST.venue].snap;if(Array.isArray(sn))ST.fx=sn;else{ST.fx=sn.fx;ST.closed=sn.closed}delete ST.draws[ST.venue];save();tmp={};go('home')};
+A.undo=()=>{const sn=ST.draws[ST.venue].snap;if(Array.isArray(sn))ST.fx=sn;else{ST.fx=sn.fx;ST.closed=sn.closed;(sn.auto||[]).forEach(k=>{if(ST.draws[k])ST.draws[k].status='active'})}delete ST.draws[ST.venue];save();tmp={};go('home')};
 
 (async()=>{try{const v=validateRules(await fetch('rules.csv',{cache:'no-cache'}).then(r=>r.text()));if(v.errors.length)errs=v.errors;else v.rows.forEach(r=>RULES[r.card_id]=r)}catch(e){errs=['Could not load rules.csv']}
 if(location.hash.length>1){try{G=dec(location.hash.slice(1));ST=JSON.parse(localStorage['tasq:'+G.id]||'null')||{me:null,venue:1,draws:{},fx:[],closed:[]};ST.closed=ST.closed||[];view=ST.me?'home':'join'}catch(e){msg='Bad game link'}}
